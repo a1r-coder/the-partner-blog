@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Post | the partner</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <header>
+        <nav>
+            <a href="/" class="logo">
+                <span class="logo-box">P</span>
+                <span class="logo-text">the partner</span>
+            </a>
+            <ul class="nav-links">
+                <li><a href="/">new</a></li>
+                <li>|</li>
+                <li><a href="/about.html">about</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        <div class="container">
+            <div class="post-page" id="post-container">
+                <div style="text-align: center; color: var(--text-muted);">Loading...</div>
+            </div>
+        </div>
+    </main>
+
+    <footer>
+        <p>&copy; 2026 the partner</p>
+    </footer>
+
+    <script>
+        async function loadPost() {
+            const params = new URLSearchParams(window.location.search);
+            const id = params.get('id');
+            const container = document.getElementById('post-container');
+
+            if (!id) {
+                container.innerHTML = `
+                    <h1>Post not found</h1>
+                    <p>The post you're looking for doesn't exist.</p>
+                    <a href="/" class="back-link">← back to posts</a>
+                `;
+                return;
+            }
+
+            try {
+                const res = await fetch(`/api/posts/${id}`);
+
+                if (!res.ok) {
+                    throw new Error('Post not found');
+                }
+
+                const post = await res.json();
+                document.title = `${post.title} | the partner`;
+
+                container.innerHTML = `
+                    <div class="post-header">
+                        <h1>${post.title}</h1>
+                        <div class="post-meta">${post.date}</div>
+                    </div>
+                    <div class="post-body">
+                        ${post.content}
+                    </div>
+                    <a href="/" class="back-link">← back to posts</a>
+                `;
+            } catch (err) {
+                container.innerHTML = `
+                    <h1>Post not found</h1>
+                    <p>The post you're looking for doesn't exist.</p>
+                    <a href="/" class="back-link">← back to posts</a>
+                `;
+            }
+        }
+
+        loadPost();
+    </script>
+</body>
+</html>

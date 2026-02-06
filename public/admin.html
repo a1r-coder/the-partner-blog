@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin | the partner</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+    <header>
+        <nav>
+            <a href="/" class="logo">
+                <span class="logo-box">P</span>
+                <span class="logo-text">the partner</span>
+            </a>
+            <ul class="nav-links">
+                <li><a href="/">new</a></li>
+                <li>|</li>
+                <li><a href="/about.html">about</a></li>
+                <li>|</li>
+                <li><a href="/admin" class="active">admin</a></li>
+                <li>|</li>
+                <li><a href="#" id="logout-btn">logout</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        <div class="container">
+            <div class="admin-panel">
+                <h1>Admin Panel</h1>
+
+                <div class="admin-section">
+                    <h2>Create New Post</h2>
+                    <div id="create-message"></div>
+                    <form id="post-form">
+                        <div class="form-group">
+                            <label for="post-title">Title</label>
+                            <input type="text" id="post-title" required placeholder="Enter post title">
+                        </div>
+                        <div class="form-group">
+                            <label for="post-content">Content <span style="font-weight: normal; color: var(--text-muted);">(HTML supported)</span></label>
+                            <textarea id="post-content" required placeholder="Write your post content here...
+
+You can use HTML tags like:
+<p>Paragraph</p>
+<h2>Heading</h2>
+<ul><li>List item</li></ul>
+<blockquote>Quote</blockquote>
+<a href='url'>Link</a>"></textarea>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary" id="publish-btn">Publish Post</button>
+                            <button type="button" class="btn btn-secondary" id="clear-form">Clear</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="admin-section">
+                    <h2>Manage Posts</h2>
+                    <div id="posts-list">
+                        <p class="no-posts">Loading...</p>
+                    </div>
+                </div>
+
+                <div class="admin-section">
+                    <h2>Change Password</h2>
+                    <div id="password-message"></div>
+                    <form id="password-form">
+                        <div class="form-group">
+                            <label for="current-password">Current Password</label>
+                            <input type="password" id="current-password" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="new-password">New Password</label>
+                            <input type="password" id="new-password" required minlength="6">
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-secondary">Update Password</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer>
+        <p>&copy; 2026 the partner</p>
+    </footer>
+
+    <!-- Edit Modal -->
+    <div class="modal" id="edit-modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Edit Post</h3>
+                <button class="modal-close" id="close-modal">&times;</button>
+            </div>
+            <form id="edit-form">
+                <input type="hidden" id="edit-id">
+                <div class="form-group">
+                    <label for="edit-title">Title</label>
+                    <input type="text" id="edit-title" required>
+                </div>
+                <div class="form-group">
+                    <label for="edit-content">Content</label>
+                    <textarea id="edit-content" required></textarea>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Save Changes</button>
+                    <button type="button" class="btn btn-secondary" id="cancel-edit">Cancel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Check authentication
+        async function checkAuth() {
+            const res = await fetch('/api/auth/status');
+            const data = await res.json();
+            if (!data.isAuthenticated) {
+                window.location.href = '/login';
+            }
+        }
+        checkAuth();
+
+        // Logout
+        document.getElementById('logout-btn').addEventListener('click', async (e) => {
+            e.preventDefault();
+            await fetch('/api/auth/logout', { method: 'POST' });
+            window.location.href = '/';
+        });
+
+        // Show message
+        function showMessage(containerId, text, type) {
+            const container = document.getElementById(containerId);
+            container.innerHTML = `<div class="message message-${type}">${text}</div>`;
+            setTimeout(() => container.innerHTML = '', 4000);
+        }
+
+        // Load posts
+        async function loadPosts() {
+            const container = document.getElementById('posts-list');
+
+            try {
+                const res = await fetch('/api/posts');
+                const posts = await res.json();
+
+                if (posts.length === 0) {
+                    container.innerHTML = '<p class="no-posts">No posts yet. Create your first post above!</p>';
+                    return;
+                }
+
+                container.innerHTML = posts.map(post => `
+                    <div class="admin-post-item" data-id="${post.id}">
+                        <div class="admin-post-info">
+                            <div class="admin-post-title">${post.title}</div>
+                            <div class="admin-post-date">${post.date}</div>
+                        </div>
+                        <div class="admin-post-actions">
+                            <button class="btn btn-secondary btn-small" onclick="editPost(${post.id})">Edit</button>
+                            <button class="btn btn-danger btn-small" onclick="deletePost(${post.id})">Delete</button>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (err) {
+                container.innerHTML = '<p class="no-posts" style="color: #dc2626;">Error loading posts</p>';
+            }
+        }
+
+        // Create post
+        document.getElementById('post-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('publish-btn');
+            btn.disabled = true;
+            btn.textContent = 'Publishing...';
+
+            const title = document.getElementById('post-title').value;
+            const content = document.getElementById('post-content').value;
+
+            try {
+                const res = await fetch('/api/posts', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ title, content })
+                });
+
+                if (res.ok) {
+                    document.getElementById('post-title').value = '';
+                    document.getElementById('post-content').value = '';
+                    showMessage('create-message', 'Post published successfully!', 'success');
+                    loadPosts();
+                } else {
+                    const data = await res.json();
+                    showMessage('create-message', data.error || 'Failed to publish', 'error');
+                }
+            } catch (err) {
+                showMessage('create-message', 'Connection error', 'error');
+            }
+
+            btn.disabled = false;
+            btn.textContent = 'Publish Post';
+        });
+
+        // Clear form
+        document.getElementById('clear-form').addEventListener('click', () => {
+            document.getElementById('post-title').value = '';
+            document.getElementById('post-content').value = '';
+        });
+
+        // Delete post
+        async function deletePost(id) {
+            if (!confirm('Are you sure you want to delete this post?')) return;
+
+            try {
+                const res = await fetch(`/api/posts/${id}`, { method: 'DELETE' });
+                if (res.ok) {
+                    loadPosts();
+                }
+            } catch (err) {
+                alert('Error deleting post');
+            }
+        }
+
+        // Edit post
+        async function editPost(id) {
+            try {
+                const res = await fetch(`/api/posts/${id}`);
+                const post = await res.json();
+
+                document.getElementById('edit-id').value = post.id;
+                document.getElementById('edit-title').value = post.title;
+                document.getElementById('edit-content').value = post.content;
+                document.getElementById('edit-modal').classList.add('active');
+            } catch (err) {
+                alert('Error loading post');
+            }
+        }
+
+        // Close modal
+        function closeModal() {
+            document.getElementById('edit-modal').classList.remove('active');
+        }
+        document.getElementById('close-modal').addEventListener('click', closeModal);
+        document.getElementById('cancel-edit').addEventListener('click', closeModal);
+        document.getElementById('edit-modal').addEventListener('click', (e) => {
+            if (e.target.id === 'edit-modal') closeModal();
+        });
+
+        // Save edit
+        document.getElementById('edit-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const id = document.getElementById('edit-id').value;
+            const title = document.getElementById('edit-title').value;
+            const content = document.getElementById('edit-content').value;
+
+            try {
+                const res = await fetch(`/api/posts/${id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ title, content })
+                });
+
+                if (res.ok) {
+                    closeModal();
+                    loadPosts();
+                }
+            } catch (err) {
+                alert('Error updating post');
+            }
+        });
+
+        // Change password
+        document.getElementById('password-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const currentPassword = document.getElementById('current-password').value;
+            const newPassword = document.getElementById('new-password').value;
+
+            try {
+                const res = await fetch('/api/auth/change-password', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ currentPassword, newPassword })
+                });
+
+                const data = await res.json();
+
+                if (res.ok) {
+                    showMessage('password-message', 'Password updated successfully!', 'success');
+                    document.getElementById('password-form').reset();
+                } else {
+                    showMessage('password-message', data.error || 'Failed to update password', 'error');
+                }
+            } catch (err) {
+                showMessage('password-message', 'Connection error', 'error');
+            }
+        });
+
+        // Initialize
+        loadPosts();
+    </script>
+</body>
+</html>
